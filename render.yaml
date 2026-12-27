@@ -1,0 +1,29 @@
+# Render Free Web Service Blueprint (pair with Aiven Free PostgreSQL + Vercel Free Frontend)
+# Zero paid resources provisioned automatically. Replace placeholder env values in Render Dashboard.
+services:
+  - type: web
+    name: relayvault-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: RELAYVAULT_ENV
+        value: production
+      - key: RELAYVAULT_DEPLOY_MODE
+        value: cloud
+      - key: RELAYVAULT_VAULT_BACKEND
+        value: db_encrypted
+      - key: RELAYVAULT_SEED_DEMO_DATA
+        value: "false"
+      - key: RELAYVAULT_JWT_SECRET
+        generateValue: true
+      # Set these in Render Dashboard (NEVER commit real values to Git):
+      - key: RELAYVAULT_DB_URL
+        sync: false # Paste Aiven PostgreSQL URI (?sslmode=require)
+      - key: RELAYVAULT_MASTER_KEY
+        sync: false # Generate once: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      - key: RELAYVAULT_FRONTEND_ORIGIN
+        sync: false # e.g. https://relayvault.vercel.app
+      - key: RELAYVAULT_ALLOWED_HOSTS
+        sync: false # JSON array, e.g. ["relayvault-api.onrender.com"]

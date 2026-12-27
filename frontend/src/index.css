@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Theme A: Natural Pastel Light */
+:root {
+  --bg: #f7f5ef;
+  --bg-secondary: #eeece4;
+  --sidebar: #eeece4;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-muted: #e8e1d5;
+  --surface-tint: #dce5d5;
+  --border: #ddd6c9;
+  --border-strong: #c8bfb0;
+
+  --text: #30372e;
+  --text-secondary: #4e564a;
+  --text-muted: #737b6d;
+
+  --accent: #657d60;
+  --accent-hover: #52684e;
+  --accent-soft: #dce5d5;
+  --accent-fg: #ffffff;
+  --accent-secondary: #657d60;
+  --accent-clay: #d8a99b;
+  --accent-ink: #30412c;
+
+  --healthy: #2f6f44;
+  --healthy-dot: #3a8f57;
+  --healthy-bg: #dff0e4;
+  --warning: #8f5a12;
+  --warning-dot: #c98622;
+  --warning-bg: #f7ebd2;
+  --danger: #9e2a2b;
+  --danger-dot: #c93b3b;
+  --danger-bg: #f8e0de;
+  --disabled: #7d7f76;
+  --disabled-bg: #e8e1d5;
+
+  --spotlight: radial-gradient(520px circle at 15% 0%, rgba(220, 229, 213, 0.72), transparent 68%);
+  --shadow-soft: 0 1px 3px rgba(48, 55, 46, 0.05), 0 6px 18px -12px rgba(48, 55, 46, 0.1);
+  --shadow-float: 0 14px 34px -10px rgba(48, 55, 46, 0.18);
+  --grid-dot: rgba(101, 125, 96, 0.22);
+}
+
+/* Theme B: Crimson Spotlight Dark */
+.dark {
+  --bg: #090909;
+  --bg-secondary: #101010;
+  --sidebar: #101010;
+  --surface: #171313;
+  --surface-elevated: #1e1717;
+  --surface-muted: #261d1c;
+  --surface-tint: #351b19;
+  --border: #2c201f;
+  --border-strong: #462a28;
+
+  --text: #f6f0ec;
+  --text-secondary: #d4cac5;
+  --text-muted: #a49b97;
+
+  --accent: #a52d2d;
+  --accent-hover: #c03a34;
+  --accent-soft: #351b19;
+  --accent-fg: #f6f0ec;
+  --accent-secondary: #d84a40;
+  --accent-clay: #d8a99b;
+  --accent-ink: #f6c9c4;
+
+  /* Status colors kept distinct from Crimson brand accent */
+  --healthy: #4ade80;
+  --healthy-dot: #22c55e;
+  --healthy-bg: #0f2918;
+  --warning: #fbbf24;
+  --warning-dot: #f59e0b;
+  --warning-bg: #362209;
+  --danger: #ff7b72;
+  --danger-dot: #ff4d4f;
+  --danger-bg: #3c1113;
+  --disabled: #9c928e;
+  --disabled-bg: #241e1d;
+
+  --spotlight: radial-gradient(560px circle at 18% 0%, rgba(165, 45, 45, 0.19), transparent 65%);
+  --shadow-soft: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --shadow-float: 0 22px 48px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(216, 74, 64, 0.16);
+  --grid-dot: rgba(246, 240, 236, 0.08);
+}
+
+* {
+  border-color: var(--border);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  scroll-behavior: smooth;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.font-display {
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-soft);
+}
+
+.rv-spotlight {
+  background-image: var(--spotlight);
+}
+
+.rv-map-canvas {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@keyframes rv-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.rv-edge-active {
+  stroke-dasharray: 6 6;
+  animation: rv-dash 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-edge-active {
+    animation: none;
+  }
+}
+
+.rv-reduced-motion * {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
