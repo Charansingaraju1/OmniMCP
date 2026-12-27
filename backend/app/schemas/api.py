@@ -72,6 +72,7 @@ class ConnectionCreate(BaseModel):
     env_refs: dict[str, str] = Field(default_factory=dict)
     credential_hint: str | None = None
     activity_tags: list[str] = Field(default_factory=list)
+    is_primary: bool = False
     user_approved_command: bool = False
     mock_initial_auth_state: Literal["authorized", "expired"] = "authorized"
 
@@ -90,6 +91,7 @@ class ConnectionUpdate(BaseModel):
     permission_mode: Literal["read_only", "approval_required"] | None = None
     granted_permissions: list[str] | None = None
     activity_tags: list[str] | None = None
+    is_primary: bool | None = None
     enabled: bool | None = None
 
 

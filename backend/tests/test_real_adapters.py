@@ -338,3 +338,55 @@ def test_one_click_ai_client_install_preserves_existing_and_backs_up(
     # Verify vault auth header builder ignores missing refs safely
     assert build_mcp_auth_headers(None) == {}
 
+
+async def test_primary_default_exclusivity_routing_and_workflow_fallback(db: Session) -> None:
+    from app.core.errors import AmbiguousAccountError
+    from app.services.tool_router import ToolRouter
+
+    ws = WorkspaceManager().create_workspace(db, WorkspaceCreate(name="Default"))
+    reg = ConnectionRegistry()
+    g1 = await reg.create_connection(
+        db,
+        ConnectionCreate(
+            provider_id="github",
+            workspace_id=ws.id,
+            display_name="Primary GitHub",
+            account_alias="main",
+            account_identity="main@example.com",
+            is_primary=True,
+        ),
+    )
+    g2 = await reg.create_connection(
+        db,
+        ConnectionCreate(
+            provider_id="github",
+            workspace_id=ws.id,
+            display_name="Alt GitHub",
+            account_alias="alt",
+            account_identity="alt@example.com",
+        ),
+    )
+    router = ToolRouter()
+    # Explicitly designated Primary resolves provider ambiguity safely!
+    conn_resolved, _ = router.resolve_target(db, tool_name="list_repositories")
+    assert conn_resolved.id == g1.id
+
+    # Marking g2 Primary automatically clears g1
+    reg.update_connection(db, g2.id, ConnectionUpdate(is_primary=True))
+    assert reg.get_connection(db, g1.id).config_json.get("is_primary") is False
+    conn_resolved2, _ = router.resolve_target(db, tool_name="list_repositories")
+    assert conn_resolved2.id == g2.id
+
+    # Unsetting Primary restores strict ambiguity refusal
+    reg.update_connection(db, g2.id, ConnectionUpdate(is_primary=False))
+    with pytest.raises(AmbiguousAccountError):
+        router.resolve_target(db, tool_name="list_repositories")
+
+    # Workflows surface Primary fallback when tagged_connections is empty
+    reg.update_connection(db, g1.id, ConnectionUpdate(is_primary=True))
+    wf = build_workflows_status(db)
+    college = next(w for w in wf if w["id"] == "college")
+    assert college["primary_fallbacks"]
+    assert college["primary_fallbacks"][0]["id"] == g1.id
+
+

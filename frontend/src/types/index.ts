@@ -191,6 +191,15 @@ export interface WorkflowTemplate {
     provider_id: string;
     account_identity: string;
     status: string;
+    is_primary?: boolean;
+  }>;
+  primary_fallbacks?: Array<{
+    id: string;
+    display_name: string;
+    provider_id: string;
+    account_identity: string;
+    status: string;
+    is_primary?: boolean;
   }>;
   ready_ratio: string;
 }
@@ -287,6 +296,28 @@ export type NavSection =
 export function connectionTags(conn: Connection): string[] {
   const raw = conn.config_json?.activity_tags;
   return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string") : [];
+}
+
+export function isPrimaryConnection(conn: Connection): boolean {
+  return Boolean(conn.config_json?.is_primary);
+}
+
+export const PRIMARY_ROLE_COLOR = "#D99B26";
+
+export const ACTIVITY_TAG_COLORS: Record<string, string> = {
+  College: "#2A8C9E",
+  YouTube: "#D45263",
+  Stickman: "#5B74C4",
+  "Affiliate Marketing": "#9B5E86",
+  Career: "#328E61",
+  "Personal Projects": "#C17240",
+  "Personal Finance": "#6E8B42",
+};
+
+export function connectionAccentColor(conn: Connection): string | null {
+  if (isPrimaryConnection(conn)) return PRIMARY_ROLE_COLOR;
+  const firstTag = connectionTags(conn)[0];
+  return firstTag ? ACTIVITY_TAG_COLORS[firstTag] ?? "#6B7280" : null;
 }
 
 export function primaryIdentity(conn: Connection): string {

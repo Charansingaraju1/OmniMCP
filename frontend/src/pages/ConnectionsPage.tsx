@@ -17,13 +17,21 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { cn, formatRelativeTime } from "../lib/utils";
 import type { Connection, NavSection, Provider, UsageSummary, WorkflowTemplate, Workspace } from "../types";
-import { connectionTags, primaryIdentity } from "../types";
+import {
+  ACTIVITY_TAG_COLORS,
+  PRIMARY_ROLE_COLOR,
+  connectionAccentColor,
+  connectionTags,
+  isPrimaryConnection,
+  primaryIdentity,
+} from "../types";
 import { AccountListView } from "../components/connections/AccountListView";
 import { ConnectionMap, type SelectedNode } from "../components/connections/ConnectionMap";
 import { ProviderIcon } from "../components/common/ProviderIcon";
@@ -88,7 +96,8 @@ export function ConnectionsPage({
     () =>
       connections.filter((c) => {
         if (providerFilter && c.provider_id !== providerFilter) return false;
-        if (tagFilter && !connectionTags(c).includes(tagFilter)) return false;
+        if (tagFilter === "__primary__" && !isPrimaryConnection(c)) return false;
+        if (tagFilter && tagFilter !== "__primary__" && !connectionTags(c).includes(tagFilter)) return false;
         const q = search.trim().toLowerCase();
         if (!q) return true;
         return (
@@ -203,9 +212,10 @@ export function ConnectionsPage({
             aria-label="Filter by activity tag"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
-            className="w-48 py-1.5 text-[13px]"
+            className="w-52 py-1.5 text-[13px]"
           >
             <option value="">All Activities</option>
+            <option value="__primary__">★ Primary defaults only</option>
             {activityTags.map((tag) => (
               <option key={tag} value={tag}>
                 {tag}
@@ -271,6 +281,20 @@ export function ConnectionsPage({
                   <div className="pt-1 text-[11px] text-[var(--text-muted)]">
                     <strong className="text-[var(--text-secondary)]">Safety:</strong> {wf.safety_note}
                   </div>
+                  {(wf.primary_fallbacks?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {wf.primary_fallbacks!.map((pf) => (
+                        <span
+                          key={pf.id}
+                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
+                          style={{ backgroundColor: PRIMARY_ROLE_COLOR }}
+                        >
+                          <Star className="h-2.5 w-2.5 fill-current" />
+                          {pf.provider_id}: {pf.display_name} (Primary)
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center justify-between border-t border-[var(--border)] pt-2">
                   <button
@@ -359,13 +383,78 @@ export function ConnectionsPage({
 
               {selected.kind === "app" && (() => {
                 const c = connections.find((x) => x.id === selected.connection.id) ?? selected.connection;
+                const isPrim = isPrimaryConnection(c);
+                const cTags = connectionTags(c);
                 return (
                   <div className="space-y-3 text-[12px]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={c.enabled ? c.status : "disabled"} />
+                      {isPrim && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold text-white"
+                          style={{ backgroundColor: PRIMARY_ROLE_COLOR }}
+                        >
+                          <Star className="h-2.5 w-2.5 fill-current" /> Primary
+                        </span>
+                      )}
                       {c.is_mock && <Badge tone="mock">Demo</Badge>}
-                      <Badge tone="neutral">{c.workspace_name}</Badge>
                     </div>
+
+                    <div className="space-y-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-secondary)]/60 p-2.5">
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() =>
+                          void runAction(c.id, async () => {
+                            await api.updateConnection(c.id, { is_primary: !isPrim });
+                            return !isPrim
+                              ? `${c.display_name} is now Primary default for ${c.provider_name} across College, YouTube, Stickman, etc.`
+                              : `Removed Primary default from ${c.display_name}.`;
+                          })
+                        }
+                        className="flex w-full items-center justify-center gap-1.5 rounded-[7px] border px-2.5 py-1.5 text-[11.5px] font-semibold cursor-pointer transition-colors"
+                        style={
+                          isPrim
+                            ? { backgroundColor: PRIMARY_ROLE_COLOR, borderColor: PRIMARY_ROLE_COLOR, color: "#fff" }
+                            : { borderColor: `${PRIMARY_ROLE_COLOR}88`, color: PRIMARY_ROLE_COLOR }
+                        }
+                      >
+                        <Star className={cn("h-3.5 w-3.5", isPrim && "fill-current")} />
+                        {isPrim ? "Primary default (click to unset)" : "Set as Primary (shared default)"}
+                      </button>
+                      <p className="text-[10.5px] text-[var(--text-muted)]">
+                        AI apps use your Primary {c.provider_name} automatically for College, YouTube, Stickman, etc. unless you specify another account.
+                      </p>
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {activityTags.map((tag) => {
+                          const on = cTags.includes(tag);
+                          const color = ACTIVITY_TAG_COLORS[tag] ?? "#6B7280";
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              disabled={busyId === c.id}
+                              onClick={() => {
+                                const next = on ? cTags.filter((t) => t !== tag) : [...cTags, tag];
+                                void runAction(c.id, async () => {
+                                  await api.updateConnection(c.id, { activity_tags: next });
+                                  return `Updated role tags on ${c.display_name}.`;
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+                              style={
+                                on
+                                  ? { backgroundColor: color, borderColor: color, color: "#fff" }
+                                  : { borderColor: `${color}66`, color }
+                              }
+                            >
+                              {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div className="space-y-1 text-[var(--text-muted)]">
                       <div>Identity: <strong className="text-[var(--text)]">{primaryIdentity(c)}</strong></div>
                       <div>Tools: <strong className="text-[var(--text)]">{c.tool_count}</strong></div>
@@ -502,8 +591,15 @@ export function ConnectionsPage({
         <section className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((conn) => {
             const pill = connPill(conn);
+            const roleAccent = connectionAccentColor(conn);
+            const isPrim = isPrimaryConnection(conn);
+            const cTags = connectionTags(conn);
             return (
-              <Card key={conn.id} className={cn("flex h-full flex-col justify-between gap-3 p-4", !conn.enabled && "opacity-75")}>
+              <Card
+                key={conn.id}
+                style={roleAccent ? { borderLeftColor: roleAccent, borderLeftWidth: 4 } : undefined}
+                className={cn("flex h-full flex-col justify-between gap-3 p-4", !conn.enabled && "opacity-75")}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-secondary)]">
@@ -521,8 +617,34 @@ export function ConnectionsPage({
                   <Badge tone={pill.tone}>{pill.label}</Badge>
                 </div>
 
+                {(isPrim || cTags.length > 0) && (
+                  <div className="flex flex-wrap gap-1">
+                    {isPrim && (
+                      <span
+                        className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                        style={{ backgroundColor: PRIMARY_ROLE_COLOR }}
+                      >
+                        <Star className="h-2.5 w-2.5 fill-current" /> Primary
+                      </span>
+                    )}
+                    {cTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          borderColor: `${ACTIVITY_TAG_COLORS[tag] ?? "#6B7280"}66`,
+                          color: ACTIVITY_TAG_COLORS[tag] ?? "#6B7280",
+                          backgroundColor: `${ACTIVITY_TAG_COLORS[tag] ?? "#6B7280"}16`,
+                        }}
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-                  <span>Workspace: {conn.workspace_name}</span>
+                  <span>{conn.integration_type === "external_mcp" ? `MCP · ${conn.transport_type}` : "Native API"}</span>
                   <span>
                     {conn.tool_count} {conn.tool_count === 1 ? "tool" : "tools"}
                     {conn.is_mock ? " (mock)" : ""}

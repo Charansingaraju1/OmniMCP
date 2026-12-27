@@ -161,6 +161,20 @@ def build_workflows_status(db: Session, *, owner_user_id: str | None = None) -> 
     for tpl in WORKFLOW_TEMPLATES:
         matching_providers = [p for p in tpl["providers"] if p in by_provider]
         tagged = by_tag.get(tpl["tag"], [])
+        tagged_ids = {c.id for c in tagged}
+        primary_fallbacks = [
+            {
+                "id": c.id,
+                "display_name": c.display_name,
+                "provider_id": c.provider_id,
+                "account_identity": c.account_identity or c.account_alias,
+                "status": c.status,
+                "is_primary": True,
+            }
+            for p in matching_providers
+            for c in by_provider.get(p, [])
+            if bool((c.config_json or {}).get("is_primary")) and c.id not in tagged_ids
+        ]
         out.append(
             {
                 **tpl,
@@ -173,9 +187,11 @@ def build_workflows_status(db: Session, *, owner_user_id: str | None = None) -> 
                         "provider_id": c.provider_id,
                         "account_identity": c.account_identity or c.account_alias,
                         "status": c.status,
+                        "is_primary": bool((c.config_json or {}).get("is_primary")),
                     }
                     for c in tagged
                 ],
+                "primary_fallbacks": primary_fallbacks,
                 "ready_ratio": f"{len(matching_providers)}/{len(tpl['providers'])}",
             }
         )

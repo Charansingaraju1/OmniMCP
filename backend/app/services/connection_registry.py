@@ -85,6 +85,28 @@ class ConnectionRegistry:
             last_successful_at=conn.last_successful_at,
         )
 
+    def _clear_sibling_primary(
+        self,
+        db: Session,
+        provider_id: str,
+        *,
+        owner_user_id: str | None = None,
+        exclude_id: str | None = None,
+    ) -> None:
+        """Ensure at most one account is flagged Primary per provider for an owner."""
+        stmt = select(Connection).where(Connection.provider_id == provider_id)
+        if owner_user_id is not None:
+            stmt = stmt.where(Connection.owner_user_id == owner_user_id)
+        else:
+            stmt = stmt.where(Connection.owner_user_id.is_(None))
+        for sib in db.scalars(stmt).all():
+            if exclude_id and sib.id == exclude_id:
+                continue
+            cfg = dict(sib.config_json or {})
+            if cfg.get("is_primary"):
+                cfg["is_primary"] = False
+                sib.config_json = cfg
+
     def get_model(
         self, db: Session, connection_id: str, *, owner_user_id: str | None = None
     ) -> Connection:
@@ -211,6 +233,9 @@ class ConnectionRegistry:
             config_json["activity_tags"] = list(
                 dict.fromkeys(t.strip() for t in payload.activity_tags if t.strip())
             )
+        if payload.is_primary:
+            self._clear_sibling_primary(db, payload.provider_id, owner_user_id=owner_user_id)
+            config_json["is_primary"] = True
 
         conn = Connection(
             id=conn_id,
@@ -315,6 +340,14 @@ class ConnectionRegistry:
             cfg["activity_tags"] = list(
                 dict.fromkeys(t.strip() for t in payload.activity_tags if t.strip())
             )
+            conn.config_json = cfg
+        if payload.is_primary is not None:
+            if payload.is_primary:
+                self._clear_sibling_primary(
+                    db, conn.provider_id, owner_user_id=conn.owner_user_id, exclude_id=conn.id
+                )
+            cfg = dict(conn.config_json or {})
+            cfg["is_primary"] = bool(payload.is_primary)
             conn.config_json = cfg
         if payload.enabled is not None:
             conn.enabled = payload.enabled

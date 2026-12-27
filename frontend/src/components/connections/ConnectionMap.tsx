@@ -11,8 +11,16 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { Star } from "lucide-react";
 import type { Connection, UsageSummary } from "../../types";
-import { primaryIdentity } from "../../types";
+import {
+  ACTIVITY_TAG_COLORS,
+  PRIMARY_ROLE_COLOR,
+  connectionAccentColor,
+  connectionTags,
+  isPrimaryConnection,
+  primaryIdentity,
+} from "../../types";
 import { cn } from "../../lib/utils";
 import { ProviderIcon } from "../common/ProviderIcon";
 import { RelayVaultLogo } from "../common/RelayVaultLogo";
@@ -47,11 +55,11 @@ const AI_CLIENTS = [
   { id: "codex", name: "OpenAI Codex", format: "config.toml" },
 ];
 
-function edgeColor(status: string): string {
-  if (status === "healthy") return "var(--healthy)";
+function edgeColor(status: string, accent: string | null = null): string {
   if (status === "expired" || status === "warning") return "var(--warning)";
   if (status === "error") return "var(--danger)";
-  return "var(--disabled)";
+  if (status === "disabled") return "var(--disabled)";
+  return accent ?? "var(--healthy)";
 }
 
 function aggregateStatus(conns: Connection[]): string {
@@ -140,14 +148,14 @@ export function ConnectionMap({
     groups.forEach((g) => {
       const isCollapsed = Boolean(collapsedAccounts[g.identity]);
       const visibleApps = isCollapsed ? [] : g.connections;
-      const groupHeight = Math.max(84, visibleApps.length * 86 + (visibleApps.length > 0 ? -14 : 0));
+      const groupHeight = Math.max(92, visibleApps.length * 104 + (visibleApps.length > 0 ? -14 : 0));
       const accBaseY = cursorY + (groupHeight - 76) / 2;
       const accOff = offsets[`acc:${g.identity}`] ?? { x: 0, y: 0 };
       accountPos.set(g.identity, { x: ACCOUNT_X + accOff.x, y: accBaseY + accOff.y, h: 76 });
 
       visibleApps.forEach((conn, idx) => {
         const off = offsets[`app:${conn.id}`] ?? { x: 0, y: 0 };
-        appPos.set(conn.id, { x: APP_X + off.x, y: cursorY + idx * 86 + off.y, h: 72 });
+        appPos.set(conn.id, { x: APP_X + off.x, y: cursorY + idx * 104 + off.y, h: 90 });
       });
 
       cursorY += groupHeight + 34;
@@ -313,23 +321,25 @@ export function ConnectionMap({
                 const cp = layout.appPos.get(conn.id);
                 if (!cp) return null;
                 const hasRealActivity = (activeCallsByConn.get(conn.id) ?? 0) > 0 && conn.enabled && conn.status === "healthy";
-                const stroke = edgeColor(conn.enabled ? conn.status : "disabled");
+                const roleAccent = connectionAccentColor(conn);
+                const stroke = edgeColor(conn.enabled ? conn.status : "disabled", roleAccent);
+                const isPrim = isPrimaryConnection(conn);
                 return (
                   <g key={`edges-${conn.id}`}>
                     <path
                       d={bezierPath({ x: ap.x + ACCOUNT_W, y: ap.y + ap.h / 2 }, { x: cp.x, y: cp.y + cp.h / 2 })}
                       fill="none"
                       stroke={stroke}
-                      strokeWidth="1.6"
-                      strokeOpacity="0.65"
+                      strokeWidth={isPrim ? "2.4" : "1.8"}
+                      strokeOpacity={isPrim ? "0.9" : "0.72"}
                       className={hasRealActivity ? "rv-edge-active" : undefined}
                     />
                     <path
                       d={bezierPath({ x: cp.x + APP_W, y: cp.y + cp.h / 2 }, { x: layout.gw.x, y: layout.gw.y + layout.gw.h / 2 })}
                       fill="none"
                       stroke={stroke}
-                      strokeWidth="1.6"
-                      strokeOpacity={conn.enabled ? 0.65 : 0.25}
+                      strokeWidth={isPrim ? "2.4" : "1.8"}
+                      strokeOpacity={conn.enabled ? (isPrim ? 0.9 : 0.72) : 0.25}
                       className={hasRealActivity ? "rv-edge-active" : undefined}
                     />
                   </g>
@@ -432,17 +442,27 @@ export function ConnectionMap({
                   if (!pos) return null;
                   const isSel = selected?.kind === "app" && selected.connection.id === conn.id;
                   const calls = activeCallsByConn.get(conn.id) ?? 0;
+                  const isPrim = isPrimaryConnection(conn);
+                  const tags = connectionTags(conn);
+                  const roleAccent = connectionAccentColor(conn);
                   return (
                     <div
                       key={`app-${conn.id}`}
-                      style={{ left: pos.x, top: pos.y, width: APP_W, height: pos.h }}
+                      style={{
+                        left: pos.x,
+                        top: pos.y,
+                        width: APP_W,
+                        height: pos.h,
+                        borderLeftColor: roleAccent ?? undefined,
+                        borderLeftWidth: roleAccent ? 4 : undefined,
+                      }}
                       onPointerDown={(e) => startNodeDrag(e, `app:${conn.id}`)}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelect({ kind: "app", connection: conn });
                       }}
                       className={cn(
-                        "absolute flex flex-col justify-between rounded-[12px] border bg-[var(--surface)] px-3 py-2.5 shadow-[var(--shadow-soft)] transition-colors cursor-pointer",
+                        "absolute flex flex-col justify-between rounded-[12px] border bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow-soft)] transition-colors cursor-pointer",
                         !conn.enabled && "opacity-60",
                         isSel ? "border-[var(--accent)] ring-1 ring-[var(--accent)]/40" : "border-[var(--border)] hover:border-[var(--border-strong)]"
                       )}
@@ -464,6 +484,41 @@ export function ConnectionMap({
                         </div>
                         <StatusDot status={conn.enabled ? conn.status : "disabled"} />
                       </div>
+
+                      <div className="flex items-center gap-1 overflow-hidden">
+                        {isPrim && (
+                          <span
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold text-white"
+                            style={{ backgroundColor: PRIMARY_ROLE_COLOR }}
+                            title="Primary default across College, YouTube, Stickman, etc."
+                          >
+                            <Star className="h-2.5 w-2.5 fill-current" /> Primary
+                          </span>
+                        )}
+                        {tags.slice(0, isPrim ? 1 : 2).map((tag) => (
+                          <span
+                            key={tag}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium"
+                            style={{
+                              borderColor: `${ACTIVITY_TAG_COLORS[tag] ?? "#6B7280"}66`,
+                              color: ACTIVITY_TAG_COLORS[tag] ?? "#6B7280",
+                              backgroundColor: `${ACTIVITY_TAG_COLORS[tag] ?? "#6B7280"}18`,
+                            }}
+                          >
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: ACTIVITY_TAG_COLORS[tag] ?? "#6B7280" }}
+                            />
+                            {tag}
+                          </span>
+                        ))}
+                        {tags.length > (isPrim ? 1 : 2) && (
+                          <span className="text-[9.5px] text-[var(--text-muted)]">
+                            +{tags.length - (isPrim ? 1 : 2)}
+                          </span>
+                        )}
+                      </div>
+
                       <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
                         <span>
                           {conn.tool_count} {conn.tool_count === 1 ? "tool" : "tools"} ·{" "}
@@ -542,13 +597,19 @@ export function ConnectionMap({
           )}
         </div>
 
-        {/* Bottom Legend */}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-1 text-[11px] text-[var(--text-muted)] backdrop-blur-sm">
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--healthy)]" /> Healthy</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--warning)]" /> Attention</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--danger)]" /> Error</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--disabled)]" /> Disabled</span>
-          <span className="hidden sm:inline text-[10px] opacity-80">· Dashed pulse = real recorded activity only</span>
+        {/* Bottom Legend: Status + Role Colors */}
+        <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-1 text-[10.5px] text-[var(--text-muted)] backdrop-blur-sm">
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PRIMARY_ROLE_COLOR }} /> Primary (shared)</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: ACTIVITY_TAG_COLORS.College }} /> College</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: ACTIVITY_TAG_COLORS.YouTube }} /> YouTube</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: ACTIVITY_TAG_COLORS.Stickman }} /> Stickman</span>
+            <span className="hidden md:flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: ACTIVITY_TAG_COLORS.Career }} /> Career</span>
+            <span className="opacity-40">|</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[var(--warning)]" /> Attention</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[var(--danger)]" /> Error</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[var(--disabled)]" /> Disabled</span>
+          </div>
         </div>
       </div>
     </div>

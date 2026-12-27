@@ -10,6 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Star,
   Trash2,
   User,
   X,
@@ -17,7 +18,14 @@ import {
 import { api, ApiError } from "../../lib/api";
 import { cn, formatRelativeTime } from "../../lib/utils";
 import type { Connection, NavSection, Provider } from "../../types";
-import { connectionTags, primaryIdentity } from "../../types";
+import {
+  ACTIVITY_TAG_COLORS,
+  PRIMARY_ROLE_COLOR,
+  connectionAccentColor,
+  connectionTags,
+  isPrimaryConnection,
+  primaryIdentity,
+} from "../../types";
 import { ProviderIcon } from "../common/ProviderIcon";
 import { ImplementationBadge, StatusBadge, StatusDot } from "../common/StatusBadge";
 import { Badge, Button, Card, Input } from "../ui/primitives";
@@ -210,8 +218,14 @@ export function AccountListView({
                   : c.has_credential
                     ? "Stored in OS Credential Manager"
                     : "No credential stored";
+              const roleAccent = connectionAccentColor(c);
+              const isPrim = isPrimaryConnection(c);
               return (
-                <Card key={c.id} className="p-4 space-y-3">
+                <Card
+                  key={c.id}
+                  style={roleAccent ? { borderLeftColor: roleAccent, borderLeftWidth: 4 } : undefined}
+                  className="p-4 space-y-3"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-secondary)]">
@@ -271,12 +285,28 @@ export function AccountListView({
                           {c.permission_mode === "read_only" ? "Read-only" : "Approval required"} ·{" "}
                           {formatRelativeTime(c.last_successful_at)}
                         </div>
-                        {connectionTags(c).length > 0 && (
+                        {(isPrim || connectionTags(c).length > 0) && (
                           <div className="mt-1.5 flex flex-wrap gap-1">
+                            {isPrim && (
+                              <span
+                                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                                style={{ backgroundColor: PRIMARY_ROLE_COLOR }}
+                              >
+                                <Star className="h-2.5 w-2.5 fill-current" /> Primary (shared)
+                              </span>
+                            )}
                             {connectionTags(c).map((tag) => (
-                              <Badge key={tag} tone="info">
+                              <span
+                                key={tag}
+                                className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                                style={{
+                                  borderColor: `${ACTIVITY_TAG_COLORS[tag] ?? "#6B7280"}66`,
+                                  color: ACTIVITY_TAG_COLORS[tag] ?? "#6B7280",
+                                  backgroundColor: `${ACTIVITY_TAG_COLORS[tag] ?? "#6B7280"}16`,
+                                }}
+                              >
                                 {tag}
-                              </Badge>
+                              </span>
                             ))}
                           </div>
                         )}
@@ -335,6 +365,22 @@ export function AccountListView({
 
                   {/* Connection actions */}
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busyId === c.id}
+                      onClick={() =>
+                        void onRunAction(c.id, async () => {
+                          await api.updateConnection(c.id, { is_primary: !isPrim });
+                          return !isPrim
+                            ? `${c.display_name} is now Primary default for ${c.provider_name}.`
+                            : `Unset Primary default on ${c.display_name}.`;
+                        })
+                      }
+                    >
+                      <Star className={cn("h-3 w-3", isPrim && "fill-current text-amber-500")} />
+                      {isPrim ? "Primary" : "Set Primary"}
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"

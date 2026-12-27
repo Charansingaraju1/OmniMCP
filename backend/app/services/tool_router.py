@@ -106,6 +106,15 @@ class ToolRouter:
                 f"No connection provides tool '{tool_name}'. Call list_connections or search_available_tools first."
             )
         if len(matches) > 1:
+            # Allow explicit user-designated Primary account to resolve provider default
+            # across shared activities (College, YouTube, Stickman, etc.) — never guess otherwise.
+            primaries = [
+                (c, t)
+                for c, t in matches
+                if c.enabled and bool((c.config_json or {}).get("is_primary"))
+            ]
+            if len(primaries) == 1:
+                return primaries[0][0], primaries[0][1]
             candidates = [
                 {
                     "connection_id": c.id,
@@ -113,12 +122,13 @@ class ToolRouter:
                     "account_alias": c.account_alias,
                     "provider_id": c.provider_id,
                     "namespaced_name": t.namespaced_name,
+                    "is_primary": bool((c.config_json or {}).get("is_primary")),
                 }
                 for c, t in matches
             ]
             raise AmbiguousAccountError(
                 f"Tool '{tool_name}' exists on {len(matches)} accounts. "
-                "Specify an explicit connection_id (or use the namespaced tool name). Never guessing silently.",
+                "Specify an explicit connection_id (or mark one account as Primary). Never guessing silently.",
                 details={"candidates": candidates},
             )
         return matches[0][0], matches[0][1]
